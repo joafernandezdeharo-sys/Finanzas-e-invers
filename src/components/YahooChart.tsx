@@ -27,7 +27,7 @@ export function YahooChart({ proxy, symbol, prefix = '' }: { proxy: string; symb
   }, [proxy, symbol, range]);
 
   if (!proxy) {
-    return <Empty title="Conectá Yahoo Finance para ver el gráfico"><Link to="/fuentes">Ver cómo conectarlo →</Link></Empty>;
+    return <Empty title="Conectá Yahoo Finance para ver el gráfico"><Link to="/fuentes">Ver cómo conectarlo</Link></Empty>;
   }
   const first = data[0]?.close, last = data[data.length - 1]?.close;
   const change = first && last ? ((last - first) / first) * 100 : null;

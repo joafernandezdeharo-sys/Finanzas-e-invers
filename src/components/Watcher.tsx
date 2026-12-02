@@ -112,7 +112,7 @@ export function Watcher() {
           <div style={{ flex: 1 }}>
             <b>{t.title}</b>
             <div className="small">{t.body}</div>
-            {t.to && <Link to={t.to} className="small" onClick={() => setToasts((ts) => ts.filter((x) => x.id !== t.id))}>Ver →</Link>}
+            {t.to && <Link to={t.to} className="small" onClick={() => setToasts((ts) => ts.filter((x) => x.id !== t.id))}>Ver</Link>}
           </div>
           <button className="btn-icon" aria-label="Cerrar aviso" onClick={() => setToasts((ts) => ts.filter((x) => x.id !== t.id))}>✕</button>
         </div>

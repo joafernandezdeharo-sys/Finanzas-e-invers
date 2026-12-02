@@ -58,6 +58,7 @@ export default function Movimientos() {
   }, [transactions, month, type, category, account, currency, source, q, sort, flow]);
 
   const countable = filtered.filter((t) => !t.internal);
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const income = sum(countable.filter((t) => t.type === 'ingreso').map((t) => flow(t.amount, t.currency, t.date)));
   const expense = sum(countable.filter((t) => t.type === 'gasto').map((t) => flow(t.amount, t.currency, t.date)));
 
@@ -90,8 +91,8 @@ export default function Movimientos() {
       </PageHead>
 
       <div className="grid grid-3">
-        <Stat label="Ingresos" value={formatMoney(income, cur)} sub={`${countable.filter((t) => t.type === 'ingreso').length} movimientos`} />
-        <Stat label="Gastos" value={formatMoney(expense, cur)} sub={`${countable.filter((t) => t.type === 'gasto').length} movimientos${filtered.length > countable.length ? ` · ${filtered.length - countable.length} entre cuentas (no suman)` : ''}`} />
+        <Stat label="Ingresos" value={formatMoney(income, cur)} sub={plural(countable.filter((t) => t.type === 'ingreso').length, 'movimiento', 'movimientos')} />
+        <Stat label="Gastos" value={formatMoney(expense, cur)} sub={`${plural(countable.filter((t) => t.type === 'gasto').length, 'movimiento', 'movimientos')}${filtered.length > countable.length ? ` · ${filtered.length - countable.length} entre cuentas (no suman)` : ''}`} />
         <Stat label="Balance" value={formatMoney(income - expense, cur)} tone={income - expense >= 0 ? 'good' : 'bad'}
           sub={income ? `Ahorrás el ${Math.round(((income - expense) / income) * 100)}% de lo que ingresa` : month ? monthLabel(month, true) : 'Todo el período'} />
       </div>
@@ -114,12 +115,12 @@ export default function Movimientos() {
               </BarChart>
             </ResponsiveContainer>
           </div>
-        ) : <Empty title="Sin datos para graficar" />}
+        ) : <Empty title={`Todavía no hay ${type === 'ingreso' ? 'ingresos' : 'gastos'} ${month ? `en ${monthLabel(month, true).split(' ')[0].toLowerCase()}` : ''}`}>Cargalos con “Nuevo movimiento” o importá el resumen de tu banco.</Empty>}
       </Card>
 
       <Card
         title="Movimientos"
-        subtitle={`${filtered.length} resultados`}
+        subtitle={plural(filtered.length, 'resultado', 'resultados')}
         actions={<button className="btn btn-sm" onClick={exportCSV} disabled={!filtered.length}><IconDownload width={14} />Exportar CSV</button>}
       >
         <div className="filters" style={{ marginBottom: 14 }}>

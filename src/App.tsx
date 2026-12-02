@@ -5,7 +5,7 @@ import { useLive } from './store/LiveData';
 import { CurrencyToggle } from './components/ui';
 import { IconChart, IconDollar, IconBell, IconGlobe, IconHistory, IconTarget, IconWallet, IconHome, IconInfo, IconList, IconMenu, IconNews, IconPiggy, IconRefresh, IconSettings, IconUpload } from './components/Icons';
 import { dollarLabel } from './lib/defaults';
-import { formatMoney } from './lib/util';
+import { formatMoney, formatNumber } from './lib/util';
 import Dashboard from './pages/Dashboard';
 import Movimientos from './pages/Movimientos';
 import Ahorro from './pages/Ahorro';
@@ -66,7 +66,7 @@ const NAV: { title?: string; items: { to: string; label: string; icon: typeof Ic
   },
 ];
 
-const TICKER_KINDS = ['oficial', 'blue', 'bolsa', 'contadoconliqui', 'cripto', 'tarjeta'] as const;
+const TICKER_KINDS = ['oficial', 'blue', 'bolsa', 'contadoconliqui', 'mayorista', 'cripto', 'tarjeta'] as const;
 
 export default function App() {
   const { data, setSettings, storageError } = useStore();
@@ -110,22 +110,36 @@ export default function App() {
       <div className="main">
         <header className="topbar">
           <button className="btn-icon menu-btn" onClick={() => setMenuOpen((o) => !o)} aria-label="Menú"><IconMenu /></button>
-          <div className="ticker" aria-label="Cotizaciones del dólar">
-            {live.dollars.length === 0 && <span className="ticker-item muted">{live.dollarsError ? 'Sin conexión con DolarAPI' : 'Cargando cotizaciones…'}</span>}
-            {TICKER_KINDS.map((k) => {
-              const q = live.dollars.find((d) => d.casa === k);
-              if (!q) return null;
-              return (
-                <span key={k} className="ticker-item" title={`Compra ${formatMoney(q.compra ?? 0, 'ARS')} · Venta ${formatMoney(q.venta ?? 0, 'ARS')}`}>
-                  {dollarLabel(k)} <b>{formatMoney(q.venta ?? 0, 'ARS', { decimals: 0 })}</b>
-                </span>
-              );
-            })}
+          <div className="board" role="table" aria-label="Cotizaciones del dólar en pesos">
+            {live.dollars.length === 0 ? (
+              <span className="board-label">{live.dollarsError ? 'Sin conexión con DolarAPI' : 'Cargando cotizaciones…'}</span>
+            ) : (
+              <div className="board-grid">
+                <div className="board-col" role="row">
+                  <span className="board-label" aria-hidden />
+                  <span className="board-label" role="rowheader">Compra</span>
+                  <span className="board-label" role="rowheader">Venta</span>
+                </div>
+                {TICKER_KINDS.map((k) => {
+                  const q = live.dollars.find((d) => d.casa === k);
+                  if (!q) return null;
+                  return (
+                    <div key={k} className="board-col" role="row" title={`${dollarLabel(k)}: compra ${formatMoney(q.compra ?? 0, 'ARS')}, venta ${formatMoney(q.venta ?? 0, 'ARS')}`}>
+                      <span className="board-name" role="columnheader">{dollarLabel(k)}</span>
+                      <span className="board-num" role="cell">{q.compra ? formatNumber(q.compra, 0) : '—'}</span>
+                      <span className="board-num sell" role="cell">{q.venta ? formatNumber(q.venta, 0) : '—'}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          {live.dollarsUpdated && <span className="live-dot" title={`Actualizado ${live.dollarsUpdated.toLocaleTimeString('es-AR')}`} />}
-          <button className="btn-icon" onClick={live.refresh} aria-label="Actualizar cotizaciones" title="Actualizar cotizaciones">
-            <IconRefresh style={live.loading ? { animation: 'spin 1s linear infinite' } : undefined} />
-          </button>
+          <div className="board-meta">
+            {live.dollarsUpdated && <><span className="live-dot" aria-hidden /><span>{live.dollarsUpdated.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</span></>}
+            <button className="btn-icon" onClick={live.refresh} aria-label="Actualizar cotizaciones" title="Actualizar cotizaciones">
+              <IconRefresh style={live.loading ? { animation: 'spin 1s linear infinite' } : undefined} />
+            </button>
+          </div>
           <CurrencyToggle value={settings.displayCurrency} onChange={(c) => setSettings({ displayCurrency: c })} />
         </header>
 

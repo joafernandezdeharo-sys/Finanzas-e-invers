@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useStore } from '../store/AppStore';
 import { useLive } from '../store/LiveData';
-import { Card, Empty, MonthPicker, PageHead, Stat } from '../components/ui';
+import { Card, Empty, MonthPicker, Stat } from '../components/ui';
 import { TxForm } from '../components/TxForm';
 import { IconPlus } from '../components/Icons';
 import { RealTermsToggle, useFlowNote } from '../components/RealTerms';
@@ -13,7 +13,6 @@ import { valueInvestment } from '../lib/portfolio';
 import { accountBalances, unlinkedUsd } from '../lib/accounts';
 import { installmentPlans, installmentSchedule } from '../lib/installments';
 import { upcomingThisMonth } from '../lib/recurring';
-import { dollarLabel } from '../lib/defaults';
 import type { TxType } from '../types';
 
 export default function Dashboard() {
@@ -28,8 +27,11 @@ export default function Dashboard() {
   const [adding, setAdding] = useState<TxType | null>(null);
 
   const monthTx = transactions.filter((t) => monthKey(t.date) === month && !t.internal);
+  const monthName = monthLabel(month, true).split(' ')[0].toLowerCase();
+  const isCurrent = month === currentMonth();
   const income = sum(monthTx.filter((t) => t.type === 'ingreso').map((t) => flow(t.amount, t.currency, t.date)));
   const expense = sum(monthTx.filter((t) => t.type === 'gasto').map((t) => flow(t.amount, t.currency, t.date)));
+  const balance = income - expense;
 
   const savingsTotal = sum(savings.map((s) => toDisplay(s.amount, s.currency)));
   const valuations = investments.map((i) => valueInvestment(i, live.quotes[i.id], cur, rate, live.rateOn));
@@ -45,7 +47,8 @@ export default function Dashboard() {
   const nextCuotas = installmentSchedule(plans, nextMonth, 1)[0];
   const nextCuotasValue = toDisplay(nextCuotas.ARS, 'ARS') + toDisplay(nextCuotas.USD, 'USD');
   const upcoming = month === currentMonth() ? upcomingThisMonth(data.recurring, transactions, todayISO()) : [];
-  const upNet = sum(upcoming.map((r) => (r.type === 'ingreso' ? 1 : -1) * toDisplay(r.amount, r.currency)));
+  const upOut = sum(upcoming.filter((r) => r.type === 'gasto').map((r) => toDisplay(r.amount, r.currency)));
+  const upIn = sum(upcoming.filter((r) => r.type === 'ingreso').map((r) => toDisplay(r.amount, r.currency)));
 
   const series = useMemo(() => lastMonths(12, month).map((m) => {
     const tx = transactions.filter((t) => monthKey(t.date) === m && !t.internal);
@@ -68,23 +71,39 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHead title={`Hola${settings.userName ? `, ${settings.userName}` : ''} 👋`} subtitle={`Resumen de ${monthLabel(month, true)} · valores en ${cur} (dólar ${dollarLabel(settings.rateKind)} ${formatMoney(rate, "ARS", { decimals: 0 })})`}>
-        <RealTermsToggle />
-        <MonthPicker value={month} onChange={(m) => setMonth(m || currentMonth())} months={transactions.map((t) => monthKey(t.date))} allowAll={false} />
-        <button className="btn" onClick={() => setAdding('ingreso')}><IconPlus width={16} />Ingreso</button>
-        <button className="btn btn-primary" onClick={() => setAdding('gasto')}><IconPlus width={16} />Gasto</button>
-      </PageHead>
+      <section className="hero" aria-labelledby="hero-title">
+        {settings.userName && <p className="hero-kicker">Hola, {settings.userName}.</p>}
+        <h1 id="hero-title" className="hero-figure">
+          {!monthTx.length
+            ? `Todavía no hay movimientos en ${monthName}.`
+            : balance >= 0
+              ? <>{isCurrent ? `En ${monthName}, por ahora te sobran` : `En ${monthName} te sobraron`} <span className="num">{formatMoney(balance, cur)}</span></>
+              : <>{isCurrent ? `En ${monthName}, por ahora gastaste` : `En ${monthName} gastaste`} <span className="num">{formatMoney(-balance, cur)}</span> más de lo que entró</>}
+        </h1>
+        {monthTx.length > 0 && (
+          <p className="hero-sub">
+            Entraron {formatMoney(income, cur)} y salieron {formatMoney(expense, cur)}.{' '}
+            {cur === 'USD' ? 'Todo en dólares, con la cotización de cada día.' : live.realTerms ? 'En pesos de hoy, ajustados por inflación.' : 'Lo cargado en dólares se pasa a pesos con la cotización de cada día.'}
+          </p>
+        )}
+        <div className="hero-tools">
+          <button className="btn btn-primary" onClick={() => setAdding('gasto')}><IconPlus width={16} />Cargar gasto</button>
+          <button className="btn" onClick={() => setAdding('ingreso')}><IconPlus width={16} />Cargar ingreso</button>
+          <MonthPicker value={month} onChange={(m) => setMonth(m || currentMonth())} months={transactions.map((t) => monthKey(t.date))} allowAll={false} />
+          <RealTermsToggle />
+        </div>
+      </section>
 
       {!hasAny && (
         <div className="alert">
-          ¡Bienvenido! Empezá cargando un ingreso o gasto, o andá a <Link to="/configuracion">Configuración</Link> para cargar datos de ejemplo y ver cómo funciona todo.
+          Para empezar, cargá un gasto o un ingreso, o importá un resumen de tu banco desde <Link to="/importar">Importar resúmenes</Link>. Si querés ver cómo funciona antes, cargá datos de ejemplo en <Link to="/configuracion">Configuración</Link>.
         </div>
       )}
 
       <div className="grid grid-4">
-        <Stat label="Balance del mes" value={formatMoney(income - expense, cur)} tone={income - expense >= 0 ? 'good' : 'bad'}
-          sub={<>Ingresos {formatMoney(income, cur, { compact: true })} · Gastos {formatMoney(expense, cur, { compact: true })}</>} />
-        <Stat label="Patrimonio neto" value={formatMoney(netWorth, cur)} sub={<Link to="/patrimonio">Cuentas, dólares e inversiones →</Link>} />
+        <Stat label="Parte que ahorrás" value={income ? `${Math.round((balance / income) * 100)}%` : '—'} tone={balance >= 0 ? 'good' : 'bad'}
+          sub={income ? 'de lo que entró este mes' : 'Sin ingresos cargados este mes'} />
+        <Stat label="Patrimonio neto" value={formatMoney(netWorth, cur)} sub={<Link to="/patrimonio">Cuentas, dólares e inversiones</Link>} />
         <Stat label="Inversiones" value={formatMoney(invTotal, cur)}
           sub={<span className={invPnl >= 0 ? 'good' : 'bad'}>{formatMoney(invPnl, cur)} ({formatPct(invCost ? (invPnl / invCost) * 100 : 0)})</span>} />
         <Stat label="Dólares comprados" value={formatMoney(usdHeld, 'USD')}
@@ -92,26 +111,32 @@ export default function Dashboard() {
       </div>
 
       {(upcoming.length > 0 || nextCuotasValue > 0 || savingsTotal !== 0) && (
-        <div className="grid grid-3">
-          {upcoming.length > 0 && (
-            <Card title="Falta este mes" subtitle={<Link to="/presupuesto">Fijos por cargar →</Link>}>
-              <div className={`stat-value ${upNet >= 0 ? 'good' : ''}`} style={{ fontSize: '1.3rem' }}>{formatMoney(upNet, cur)}</div>
-              <div className="small muted">{upcoming.map((r) => r.description).slice(0, 4).join(', ')}{upcoming.length > 4 ? '…' : ''}</div>
-            </Card>
-          )}
-          {nextCuotasValue > 0 && (
-            <Card title={`Cuotas de ${monthLabel(nextMonth, true)}`} subtitle={<Link to="/presupuesto">{plans.length} compras en cuotas →</Link>}>
-              <div className="stat-value" style={{ fontSize: '1.3rem' }}>{formatMoney(nextCuotasValue, cur)}</div>
-              <div className="small muted">Ya comprometido en tus tarjetas</div>
-            </Card>
-          )}
-          {savingsTotal !== 0 && (
-            <Card title="Apartado para metas" subtitle={<Link to="/ahorro">{goals.length} metas de ahorro →</Link>}>
-              <div className="stat-value" style={{ fontSize: '1.3rem' }}>{formatMoney(savingsTotal, cur)}</div>
-              <div className="small muted">Ya incluido en tu patrimonio</div>
-            </Card>
-          )}
-        </div>
+        <section aria-labelledby="lo-que-viene">
+          <h2 id="lo-que-viene" className="band-title">Lo que viene</h2>
+          <div className="grid grid-3">
+            {upcoming.length > 0 && (
+              <Stat
+                label="Fijos que faltan este mes"
+                value={formatMoney(upOut, cur)}
+                sub={<>{upcoming.map((r) => r.description).slice(0, 3).join(', ')}{upcoming.length > 3 ? ' y más' : ''}{upIn > 0 ? `. Además vas a cobrar ${formatMoney(upIn, cur)}` : ''}. <Link to="/presupuesto">Ver fijos</Link></>}
+              />
+            )}
+            {nextCuotasValue > 0 && (
+              <Stat
+                label={`Cuotas de ${monthLabel(nextMonth, true).toLowerCase()}`}
+                value={formatMoney(nextCuotasValue, cur)}
+                sub={<>{plans.length === 1 ? 'De 1 compra en cuotas.' : `De ${plans.length} compras en cuotas.`} <Link to="/presupuesto">Ver cuotas</Link></>}
+              />
+            )}
+            {savingsTotal !== 0 && (
+              <Stat
+                label="Apartado para metas"
+                value={formatMoney(savingsTotal, cur)}
+                sub={<>Ya está dentro de tu patrimonio. <Link to="/ahorro">{goals.length === 1 ? 'Ver la meta' : `Ver las ${goals.length} metas`}</Link></>}
+              />
+            )}
+          </div>
+        </section>
       )}
 
       {budget > 0 && (
@@ -155,7 +180,7 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-2">
-        <Card title="Últimos movimientos" actions={<Link to="/movimientos" className="small">Ver todos →</Link>}>
+        <Card title="Últimos movimientos" actions={<Link to="/movimientos" className="small">Ver todos</Link>}>
           {recent.length ? (
             <div className="list">
               {recent.map((t) => (
@@ -170,7 +195,7 @@ export default function Dashboard() {
             </div>
           ) : <Empty title="Todavía no cargaste movimientos" />}
         </Card>
-        <Card title="Metas de ahorro" actions={<Link to="/ahorro" className="small">Ir a Ahorro →</Link>}>
+        <Card title="Metas de ahorro" actions={<Link to="/ahorro" className="small">Ir a Ahorro</Link>}>
           {goals.length ? (
             <div className="list">
               {goals.slice(0, 5).map((g) => {

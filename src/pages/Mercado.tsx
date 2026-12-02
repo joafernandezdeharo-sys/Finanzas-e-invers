@@ -157,7 +157,7 @@ export default function Mercado() {
       {!proxy ? (
         <Card title="Índices, commodities y ADRs">
           <Empty title="Conectá Yahoo Finance para ver el Merval, S&P 500, oro, petróleo y ADRs en vivo">
-            <Link to="/fuentes">Ver cómo conectarlo (5 minutos, gratis) →</Link>
+            <Link to="/fuentes">Ver cómo conectarlo (5 minutos, gratis)</Link>
           </Empty>
         </Card>
       ) : (

@@ -99,7 +99,7 @@ export default function Configuracion() {
 
         <Card title="Conexiones y APIs" subtitle={<>Detalle y estado de cada fuente en <Link to="/fuentes">Fuentes de datos</Link>.</>}>
           <div className="list small">
-            <div className="list-row"><span className="live-dot" style={{ background: settings.yahooProxyUrl ? undefined : 'var(--text-3)', animation: settings.yahooProxyUrl ? undefined : 'none' }} /><span style={{ flex: 1 }}><b>Yahoo Finance</b> · inversiones, índices y gráficos {settings.yahooProxyUrl ? '(conectado)' : '(sin conectar)'}</span><Link to="/fuentes" className="small">{settings.yahooProxyUrl ? 'Ver' : 'Conectar'} →</Link></div>
+            <div className="list-row"><span className="live-dot" style={{ background: settings.yahooProxyUrl ? undefined : 'var(--text-3)', animation: settings.yahooProxyUrl ? undefined : 'none' }} /><span style={{ flex: 1 }}><b>Yahoo Finance</b> · inversiones, índices y gráficos {settings.yahooProxyUrl ? '(conectado)' : '(sin conectar)'}</span><Link to="/fuentes" className="small">{settings.yahooProxyUrl ? 'Ver' : 'Conectar'}</Link></div>
             <div className="list-row"><span className="live-dot" /><span style={{ flex: 1 }}><b>BCRA (oficial)</b> · dólar A 3500, reservas, tasas, inflación, UVA</span></div>
             <div className="list-row"><span className="live-dot" /><span style={{ flex: 1 }}><b>DolarAPI</b> · cotizaciones del dólar en tiempo real</span></div>
             <div className="list-row"><span className="live-dot" /><span style={{ flex: 1 }}><b>ArgentinaDatos</b> · histórico del dólar</span></div>

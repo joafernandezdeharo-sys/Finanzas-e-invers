@@ -218,7 +218,7 @@ export default function Importar() {
         </div>
       )}
 
-      {done && <div className="alert good">{done} <Link to="/movimientos">Ver movimientos →</Link> · <Link to="/historial">Ver historial →</Link></div>}
+      {done && <div className="alert good">{done} <Link to="/movimientos">Ver movimientos</Link> · <Link to="/historial">Ver historial</Link></div>}
       {error && <div className="alert bad">{error}</div>}
 
       {needPassword && (

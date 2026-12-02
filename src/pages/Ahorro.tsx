@@ -177,7 +177,7 @@ export default function Ahorro() {
                   <div className="small muted">
                     {pct >= 100 ? '¡Meta cumplida! 🎉' : <>
                       {Math.round(pct)}% · faltan {formatMoney(remaining, g.currency)}
-                      {g.deadline && <> · {formatDate(g.deadline)} ({days} días) → {formatMoney(remaining / monthsLeft, g.currency)}/mes</>}
+                      {g.deadline && <>. Para llegar al {formatDate(g.deadline)} ({days} días), ahorrá {formatMoney(remaining / monthsLeft, g.currency)} por mes</>}
                     </>}
                   </div>
                   <button className="btn btn-sm" onClick={() => setMovEdit({ goalId: g.id })}><IconPlus width={14} />Aportar</button>
