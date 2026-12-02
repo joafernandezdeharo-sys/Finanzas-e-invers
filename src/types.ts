@@ -187,7 +187,8 @@ export interface Settings {
 }
 
 export interface AppData {
-  version: 1;
+  /** 1: versión inicial · 2: categorías Ahorro y Retiro de ahorro */
+  version: number;
   transactions: Transaction[];
   goals: SavingsGoal[];
   savings: SavingsMovement[];

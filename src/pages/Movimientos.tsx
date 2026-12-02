@@ -8,7 +8,8 @@ import { TxForm } from '../components/TxForm';
 import { IconDownload, IconEdit, IconPlus, IconTrash, IconUpload } from '../components/Icons';
 import { MoneyTooltip, axisMoney, useThemeColors } from '../components/charts';
 import { RealTermsToggle, useFlowNote } from '../components/RealTerms';
-import { currentMonth, downloadFile, formatDate, formatMoney, monthKey, monthLabel, sum, toCSV } from '../lib/util';
+import { flowKind, isSavingsTx, summarize } from '../lib/flows';
+import { currentMonth, downloadFile, formatDate, formatMoney, monthKey, monthLabel, toCSV } from '../lib/util';
 import type { Transaction } from '../types';
 
 type SortKey = 'date' | 'amount' | 'category';
@@ -59,12 +60,12 @@ export default function Movimientos() {
 
   const countable = filtered.filter((t) => !t.internal);
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  const income = sum(countable.filter((t) => t.type === 'ingreso').map((t) => flow(t.amount, t.currency, t.date)));
-  const expense = sum(countable.filter((t) => t.type === 'gasto').map((t) => flow(t.amount, t.currency, t.date)));
+  const { income, expense, saved, available } = summarize(countable, (t) => flow(t.amount, t.currency, t.date));
+  const countKind = (k: string) => countable.filter((t) => flowKind(t) === k).length;
 
   const byCategory = useMemo(() => {
     const m = new Map<string, number>();
-    filtered.filter((t) => !t.internal && t.type === (type === 'ingreso' ? 'ingreso' : 'gasto'))
+    filtered.filter((t) => flowKind(t) === (type === 'ingreso' ? 'ingreso' : 'gasto'))
       .forEach((t) => m.set(t.category, (m.get(t.category) ?? 0) + flow(t.amount, t.currency, t.date)));
     return [...m.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 10);
   }, [filtered, type, flow]);
@@ -90,11 +91,13 @@ export default function Movimientos() {
         <button className="btn btn-primary" onClick={() => setEditing('new')}><IconPlus width={16} />Nuevo movimiento</button>
       </PageHead>
 
-      <div className="grid grid-3">
-        <Stat label="Ingresos" value={formatMoney(income, cur)} sub={plural(countable.filter((t) => t.type === 'ingreso').length, 'movimiento', 'movimientos')} />
-        <Stat label="Gastos" value={formatMoney(expense, cur)} sub={`${plural(countable.filter((t) => t.type === 'gasto').length, 'movimiento', 'movimientos')}${filtered.length > countable.length ? ` · ${filtered.length - countable.length} entre cuentas (no suman)` : ''}`} />
-        <Stat label="Balance" value={formatMoney(income - expense, cur)} tone={income - expense >= 0 ? 'good' : 'bad'}
-          sub={income ? `Ahorrás el ${Math.round(((income - expense) / income) * 100)}% de lo que ingresa` : month ? monthLabel(month, true) : 'Todo el período'} />
+      <div className="grid grid-4">
+        <Stat label="Ingresos" value={formatMoney(income, cur)} sub={plural(countKind('ingreso'), 'movimiento', 'movimientos')} />
+        <Stat label="Gastos" value={formatMoney(expense, cur)} sub={`${plural(countKind('gasto'), 'movimiento', 'movimientos')}${filtered.length > countable.length ? `. Además, ${plural(filtered.length - countable.length, 'pase', 'pases')} entre cuentas que no suman` : ''}`} />
+        <Stat label="Separado para ahorro" value={formatMoney(saved, cur)}
+          sub={saved !== 0 && income ? `El ${Math.round((saved / income) * 100)}% de lo que entró` : 'Usá la categoría de gasto Ahorro'} />
+        <Stat label="Disponible" value={formatMoney(available, cur)} tone={available >= 0 ? 'good' : 'bad'}
+          sub={available >= 0 ? 'Lo que te queda para moverte' : 'Salió más de lo que entró'} />
       </div>
 
       <Card
@@ -165,7 +168,7 @@ export default function Movimientos() {
                 {filtered.map((t) => (
                   <tr key={t.id}>
                     <td className="num">{formatDate(t.date)}</td>
-                    <td><span className={`badge ${t.internal ? 'accent' : t.type === 'ingreso' ? 'good' : ''}`}>{t.internal ? 'Entre cuentas' : t.category}</span></td>
+                    <td><span className={`badge ${t.internal ? 'accent' : isSavingsTx(t) ? 'save' : t.type === 'ingreso' ? 'good' : ''}`}>{t.internal ? 'Entre cuentas' : t.category}</span></td>
                     <td>
                       {t.description || <span className="muted">—</span>}
                       {(t.installment || t.recurringId) && (

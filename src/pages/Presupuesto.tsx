@@ -6,6 +6,7 @@ import { Card, Empty, Field, Modal, NumberInput, PageHead, Segmented, Stat } fro
 import { IconEdit, IconPlus, IconTrash } from '../components/Icons';
 import { Legend, MoneyTooltip, axisMoney, useThemeColors } from '../components/charts';
 import { installmentPlans, installmentSchedule } from '../lib/installments';
+import { flowKind, summarize } from '../lib/flows';
 import { dayInMonth, upcomingThisMonth } from '../lib/recurring';
 import { addMonths, currentMonth, formatDate, formatMoney, monthLabel, sum, todayISO } from '../lib/util';
 import type { CategoryBudget, Currency, Recurring, TxType } from '../types';
@@ -82,19 +83,21 @@ export default function Presupuesto() {
   const [nb, setNb] = useState<{ category: string; amount: number | null; currency: Currency }>({ category: settings.expenseCategories[0] ?? '', amount: null, currency: cur });
 
   const monthTx = transactions.filter((t) => t.date.startsWith(month) && !t.internal);
-  const income = sum(monthTx.filter((t) => t.type === 'ingreso').map((t) => live.flow(t.amount, t.currency, t.date)));
-  const expense = sum(monthTx.filter((t) => t.type === 'gasto').map((t) => live.flow(t.amount, t.currency, t.date)));
+  const { income, expense, saved } = summarize(monthTx, (t) => live.flow(t.amount, t.currency, t.date));
   const upcoming = upcomingThisMonth(recurring, transactions, today);
-  const upIn = sum(upcoming.filter((r) => r.type === 'ingreso').map((r) => live.toDisplay(r.amount, r.currency)));
-  const upOut = sum(upcoming.filter((r) => r.type === 'gasto').map((r) => live.toDisplay(r.amount, r.currency)));
+  // los fijos que faltan, separados igual que los movimientos (ingresos, gastos y ahorro)
+  const up = summarize(upcoming, (r) => live.toDisplay(r.amount, r.currency));
+  const upIn = up.income, upOut = up.expense, upSaved = up.saved;
 
   // ritmo de gastos variables: lo gastado (sin fijos) proyectado al resto del mes
   const day = Number(today.slice(8, 10));
   const daysInMonth = Number(dayInMonth(month, 31).slice(8, 10));
-  const variable = sum(monthTx.filter((t) => t.type === 'gasto' && !t.recurringId && !t.installment).map((t) => live.flow(t.amount, t.currency, t.date)));
+  const variable = sum(monthTx.filter((t) => flowKind(t) === 'gasto' && !t.recurringId && !t.installment).map((t) => live.flow(t.amount, t.currency, t.date)));
   const variableRest = day > 3 ? (variable / day) * (daysInMonth - day) : 0;
   const projIn = income + upIn;
   const projOut = expense + upOut + variableRest;
+  const projSaved = saved + upSaved;
+  const projAvail = projIn - projOut - projSaved;
 
   const plans = useMemo(() => installmentPlans(transactions), [transactions]);
   const schedule = useMemo(() => installmentSchedule(plans, addMonths(month, 1), 12), [plans, month]);
@@ -127,7 +130,8 @@ export default function Presupuesto() {
       <PageHead title="Presupuesto y fijos" subtitle="Cuánto podés gastar, qué se viene a fin de mes, tus gastos fijos y las cuotas que tenés comprometidas." />
 
       <div className="grid grid-4">
-        <Stat label={`Proyección ${monthLabel(month, true)}`} value={formatMoney(projIn - projOut, cur)} tone={projIn - projOut >= 0 ? 'good' : 'bad'} sub="Balance estimado a fin de mes" />
+        <Stat label={`Disponible a fin de ${monthLabel(month, true).split(' ')[0].toLowerCase()}`} value={formatMoney(projAvail, cur)} tone={projAvail >= 0 ? 'good' : 'bad'}
+          sub={projSaved > 0 ? `Estimado, después de separar ${formatMoney(projSaved, cur, { compact: true })} para ahorro` : 'Estimado, si seguís gastando al mismo ritmo'} />
         <Stat label="Ingresos esperados" value={formatMoney(projIn, cur)} sub={upIn ? `Incluye ${formatMoney(upIn, cur, { compact: true })} de fijos por cobrar` : 'Ya cobrados'} />
         <Stat label="Gastos esperados" value={formatMoney(projOut, cur)} sub={`Fijos por pagar ${formatMoney(upOut, cur, { compact: true })} · al ritmo actual ${formatMoney(variableRest, cur, { compact: true })} más`} />
         <Stat label="Cuotas del mes que viene" value={formatMoney(committedNext, cur)} sub={`${formatMoney(committedTotal, cur, { compact: true })} comprometidos en total`} />

@@ -10,7 +10,8 @@ import { RealTermsToggle, useFlowNote } from '../components/RealTerms';
 import { Legend, MoneyTooltip, axisMoney, useThemeColors } from '../components/charts';
 import { addMonths, currentMonth, todayISO, formatDate, formatMoney, formatPct, lastMonths, monthKey, monthLabel, sum } from '../lib/util';
 import { valueInvestment } from '../lib/portfolio';
-import { accountBalances, unlinkedUsd } from '../lib/accounts';
+import { accountBalances, separatedSavings, unlinkedUsd } from '../lib/accounts';
+import { flowKind, summarize } from '../lib/flows';
 import { installmentPlans, installmentSchedule } from '../lib/installments';
 import { upcomingThisMonth } from '../lib/recurring';
 import type { TxType } from '../types';
@@ -29,9 +30,8 @@ export default function Dashboard() {
   const monthTx = transactions.filter((t) => monthKey(t.date) === month && !t.internal);
   const monthName = monthLabel(month, true).split(' ')[0].toLowerCase();
   const isCurrent = month === currentMonth();
-  const income = sum(monthTx.filter((t) => t.type === 'ingreso').map((t) => flow(t.amount, t.currency, t.date)));
-  const expense = sum(monthTx.filter((t) => t.type === 'gasto').map((t) => flow(t.amount, t.currency, t.date)));
-  const balance = income - expense;
+  // disponible = ingresos − gastos − lo que se separó para ahorro
+  const { income, expense, saved, available: balance } = summarize(monthTx, (t) => flow(t.amount, t.currency, t.date));
 
   const savingsTotal = sum(savings.map((s) => toDisplay(s.amount, s.currency)));
   const valuations = investments.map((i) => valueInvestment(i, live.quotes[i.id], cur, rate, live.rateOn));
@@ -39,9 +39,11 @@ export default function Dashboard() {
   const invPnl = sum(valuations.map((v) => v.pnl));
   const invCost = sum(valuations.map((v) => v.cost));
   const usdHeld = sum(dollarOps.map((o) => (o.operation === 'compra' ? o.usdAmount : -o.usdAmount)));
-  // patrimonio: cuentas + dólares sin cuenta + inversiones (las metas de ahorro ya están dentro de las cuentas)
+  // patrimonio: cuentas + dólares sin cuenta + inversiones + ahorro que salió de las cuentas
+  // (lo apartado en metas sin cuenta ya está dentro de las cuentas)
   const accounts = accountBalances(settings.accounts, settings.accountInfo, transactions);
-  const netWorth = sum(accounts.map((a) => toDisplay(a.balances.ARS, 'ARS') + toDisplay(a.balances.USD, 'USD'))) + toDisplay(unlinkedUsd(dollarOps), 'USD') + invTotal;
+  const separated = sum(separatedSavings(savings, transactions).map((s) => toDisplay(s.amount, s.currency)));
+  const netWorth = sum(accounts.map((a) => toDisplay(a.balances.ARS, 'ARS') + toDisplay(a.balances.USD, 'USD'))) + toDisplay(unlinkedUsd(dollarOps), 'USD') + invTotal + separated;
   const plans = installmentPlans(transactions);
   const nextMonth = addMonths(currentMonth(), 1);
   const nextCuotas = installmentSchedule(plans, nextMonth, 1)[0];
@@ -51,17 +53,13 @@ export default function Dashboard() {
   const upIn = sum(upcoming.filter((r) => r.type === 'ingreso').map((r) => toDisplay(r.amount, r.currency)));
 
   const series = useMemo(() => lastMonths(12, month).map((m) => {
-    const tx = transactions.filter((t) => monthKey(t.date) === m && !t.internal);
-    return {
-      month: m,
-      Ingresos: sum(tx.filter((t) => t.type === 'ingreso').map((t) => flow(t.amount, t.currency, t.date))),
-      Gastos: sum(tx.filter((t) => t.type === 'gasto').map((t) => flow(t.amount, t.currency, t.date))),
-    };
+    const f = summarize(transactions.filter((t) => monthKey(t.date) === m), (t) => flow(t.amount, t.currency, t.date));
+    return { month: m, Ingresos: f.income, Gastos: f.expense, Ahorro: Math.max(0, f.saved) };
   }), [transactions, month, flow]);
 
   const topCats = useMemo(() => {
     const m = new Map<string, number>();
-    monthTx.filter((t) => t.type === 'gasto').forEach((t) => m.set(t.category, (m.get(t.category) ?? 0) + flow(t.amount, t.currency, t.date)));
+    monthTx.filter((t) => flowKind(t) === 'gasto').forEach((t) => m.set(t.category, (m.get(t.category) ?? 0) + flow(t.amount, t.currency, t.date)));
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
   }, [monthTx, flow]);
 
@@ -77,12 +75,13 @@ export default function Dashboard() {
           {!monthTx.length
             ? `Todavía no hay movimientos en ${monthName}.`
             : balance >= 0
-              ? <>{isCurrent ? `En ${monthName}, por ahora te sobran` : `En ${monthName} te sobraron`} <span className="num">{formatMoney(balance, cur)}</span></>
-              : <>{isCurrent ? `En ${monthName}, por ahora gastaste` : `En ${monthName} gastaste`} <span className="num">{formatMoney(-balance, cur)}</span> más de lo que entró</>}
+              ? <>{isCurrent ? `En ${monthName}, por ahora tenés` : `En ${monthName} te quedaron`} <span className="num">{formatMoney(balance, cur)}</span> disponibles</>
+              : <>{isCurrent ? `En ${monthName}, por ahora te pasaste por` : `En ${monthName} te pasaste por`} <span className="num">{formatMoney(-balance, cur)}</span></>}
         </h1>
         {monthTx.length > 0 && (
           <p className="hero-sub">
-            Entraron {formatMoney(income, cur)} y salieron {formatMoney(expense, cur)}.{' '}
+            Entraron {formatMoney(income, cur)}, gastaste {formatMoney(expense, cur)}
+            {saved > 0 ? ` y separaste ${formatMoney(saved, cur)} para ahorro` : saved < 0 ? ` y sacaste ${formatMoney(-saved, cur)} del ahorro` : ''}.{' '}
             {cur === 'USD' ? 'Todo en dólares, con la cotización de cada día.' : live.realTerms ? 'En pesos de hoy, ajustados por inflación.' : 'Lo cargado en dólares se pasa a pesos con la cotización de cada día.'}
           </p>
         )}
@@ -101,8 +100,8 @@ export default function Dashboard() {
       )}
 
       <div className="grid grid-4">
-        <Stat label="Parte que ahorrás" value={income ? `${Math.round((balance / income) * 100)}%` : '—'} tone={balance >= 0 ? 'good' : 'bad'}
-          sub={income ? 'de lo que entró este mes' : 'Sin ingresos cargados este mes'} />
+        <Stat label="Separado para ahorro" value={formatMoney(saved, cur)} tone={saved > 0 ? 'good' : saved < 0 ? 'bad' : undefined}
+          sub={income && saved > 0 ? `El ${Math.round((saved / income) * 100)}% de lo que entró este mes` : saved < 0 ? 'Sacaste más de lo que separaste' : <>Cargalo como gasto con la categoría Ahorro</>} />
         <Stat label="Patrimonio neto" value={formatMoney(netWorth, cur)} sub={<Link to="/patrimonio">Cuentas, dólares e inversiones</Link>} />
         <Stat label="Inversiones" value={formatMoney(invTotal, cur)}
           sub={<span className={invPnl >= 0 ? 'good' : 'bad'}>{formatMoney(invPnl, cur)} ({formatPct(invCost ? (invPnl / invCost) * 100 : 0)})</span>} />
@@ -149,7 +148,7 @@ export default function Dashboard() {
       )}
 
       <div className="grid grid-3">
-        <Card title="Ingresos vs. gastos" subtitle={`Últimos 12 meses · ${note}`} className="span-2" actions={<Legend items={[{ label: 'Ingresos', color: colors.series[0] }, { label: 'Gastos', color: colors.series[1] }]} />}>
+        <Card title="Ingresos, gastos y ahorro" subtitle={`Últimos 12 meses · ${note}`} className="span-2" actions={<Legend items={[{ label: 'Ingresos', color: colors.series[0] }, { label: 'Gastos', color: colors.series[1] }, { label: 'Ahorro', color: colors.series[2] }]} />}>
           <div className="chart-box">
             <ResponsiveContainer>
               <BarChart data={series} barGap={2} barCategoryGap="22%">
@@ -159,6 +158,7 @@ export default function Dashboard() {
                 <Tooltip cursor={{ fill: colors.grid, opacity: 0.4 }} content={<MoneyTooltip currency={cur} labelFormatter={(m) => monthLabel(m, true)} />} />
                 <Bar dataKey="Ingresos" fill={colors.series[0]} radius={[4, 4, 0, 0]} maxBarSize={18} />
                 <Bar dataKey="Gastos" fill={colors.series[1]} radius={[4, 4, 0, 0]} maxBarSize={18} />
+                <Bar dataKey="Ahorro" fill={colors.series[2]} radius={[4, 4, 0, 0]} maxBarSize={18} />
               </BarChart>
             </ResponsiveContainer>
           </div>

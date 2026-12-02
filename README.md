@@ -24,6 +24,7 @@ App web para manejar tus finanzas personales día a día: ingresos y gastos, aho
 
 - **Ingresos y gastos con el dólar de su fecha:** un gasto en dólares de marzo se pasa a pesos con el dólar de marzo (y al revés), usando el histórico del tipo de dólar elegido en Configuración. Los saldos y valores actuales se convierten con el dólar de hoy.
 - **Pesos de hoy:** el interruptor "Pesos de hoy" ajusta montos pasados por la inflación mensual oficial (INDEC, vía BCRA), para comparar meses en términos reales.
+- **Ahorro como salida:** lo que cargás como gasto con la categoría **Ahorro** se resta de tu plata disponible del mes, pero no cuenta como gasto de consumo, y aparece solo en la sección Ahorro (podés elegir la meta). Lo que sacás del ahorro para usarlo se carga como ingreso **Retiro de ahorro** y vuelve a lo disponible. En el Resumen, Ingresos y gastos, Historial y Presupuesto se ve: ingresos − gastos − ahorro = **disponible**.
 - **Movimientos entre cuentas propias** (pagar la tarjeta, pasar a Mercado Pago, comprar dólares) mueven saldos pero no cuentan como ingreso ni gasto.
 - **Inversiones:** método de precio promedio ponderado; el costo en dólares de cada compra usa el dólar de su fecha, así el rendimiento en USD es real.
 

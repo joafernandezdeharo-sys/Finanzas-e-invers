@@ -1,4 +1,4 @@
-import type { AccountInfo, Currency, DollarOperation, Transaction } from '../types';
+import type { AccountInfo, Currency, DollarOperation, SavingsMovement, Transaction } from '../types';
 import { accountInfo } from './defaults';
 
 export interface AccountBalance {
@@ -44,4 +44,14 @@ export function unlinkedUsd(ops: DollarOperation[]): number {
  */
 export function openingForRealBalance(real: number, today: string): Pick<AccountInfo, 'opening' | 'openingDate'> {
   return { opening: real, openingDate: today };
+}
+
+/**
+ * Aportes de ahorro que salieron de una cuenta (cargados como gasto "Ahorro" o vinculados a una cuenta):
+ * esa plata ya no está en las cuentas, así que el patrimonio la suma aparte.
+ * Los aportes sin cuenta son solo "apartados": la plata sigue dentro de las cuentas.
+ */
+export function separatedSavings(savings: SavingsMovement[], transactions: Transaction[]): SavingsMovement[] {
+  const linked = new Set(transactions.filter((t) => t.linkId).map((t) => t.linkId));
+  return savings.filter((s) => linked.has(s.id));
 }

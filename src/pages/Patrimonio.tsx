@@ -6,7 +6,7 @@ import { Card, Empty, Field, Modal, NumberInput, PageHead, Stat } from '../compo
 import { IconEdit } from '../components/Icons';
 import { useThemeColors } from '../components/charts';
 import { ACCOUNT_KINDS } from '../lib/defaults';
-import { accountBalances, openingForRealBalance, unlinkedUsd, type AccountBalance } from '../lib/accounts';
+import { accountBalances, openingForRealBalance, separatedSavings, unlinkedUsd, type AccountBalance } from '../lib/accounts';
 import { valueInvestment } from '../lib/portfolio';
 import { formatDate, formatMoney, sum, todayISO } from '../lib/util';
 import type { AccountInfo, AccountKind, Currency } from '../types';
@@ -71,13 +71,17 @@ export default function Patrimonio() {
   const looseUsd = unlinkedUsd(dollarOps);
   const looseUsdValue = live.toDisplay(looseUsd, 'USD');
   const inv = sum(investments.map((i) => valueInvestment(i, live.quotes[i.id], cur, live.rate, live.rateOn).value));
-  const total = cash + debt + looseUsdValue + inv;
+  // ahorro que salió de las cuentas (gasto "Ahorro"): ya no está en ellas, se suma aparte
+  const separated = sum(separatedSavings(savings, transactions).map((s) => live.toDisplay(s.amount, s.currency)));
+  const total = cash + debt + looseUsdValue + inv + separated;
   const earmarked = sum(savings.map((s) => live.toDisplay(s.amount, s.currency)));
+  const insideAccounts = earmarked - separated;
 
   const usdTotal = sum(accounts.map((a) => a.balances.USD)) + looseUsd;
   const parts = [
     { label: 'Cuentas y efectivo', value: cash, color: colors.series[0] },
     { label: 'Inversiones', value: inv, color: colors.series[2] },
+    { label: 'Ahorro separado', value: separated, color: colors.series[6] },
     { label: 'Dólares sin cuenta', value: looseUsdValue, color: colors.series[3] },
   ].filter((p) => p.value > 0);
   const maxPart = Math.max(1, ...parts.map((p) => p.value));
@@ -91,7 +95,12 @@ export default function Patrimonio() {
         <Stat label="Patrimonio neto" value={formatMoney(total, cur)} tone={total >= 0 ? undefined : 'bad'} sub={`al dólar ${formatMoney(live.rate, 'ARS', { decimals: 0 })} de hoy`} />
         <Stat label="Dólares" value={formatMoney(usdTotal, 'USD')} sub="en cuentas + registrados en Dólar" />
         <Stat label="Deuda de tarjetas" value={formatMoney(-debt, cur)} tone={debt < 0 ? 'bad' : undefined} />
-        <Stat label="Apartado para metas" value={formatMoney(earmarked, cur)} sub={<>Ya está dentro del total · <Link to="/ahorro">Ahorro</Link></>} />
+        <Stat label="Ahorro" value={formatMoney(earmarked, cur)} sub={<>
+          {separated ? `${formatMoney(separated, cur, { compact: true })} separado de tus cuentas` : ''}
+          {separated && insideAccounts ? ' y ' : ''}
+          {insideAccounts ? `${formatMoney(insideAccounts, cur, { compact: true })} apartado dentro de ellas` : ''}
+          {!earmarked ? 'Todavía no separaste nada' : ''}. <Link to="/ahorro">Ver ahorro</Link>
+        </>} />
       </div>
 
       {noBalances && (
@@ -160,7 +169,7 @@ export default function Patrimonio() {
             </div>
           ) : <Empty title="Sin datos todavía" />}
           <p className="small muted" style={{ marginBottom: 0 }}>
-            Lo ahorrado en metas no se suma de nuevo: es plata que ya está en tus cuentas, solo que apartada para un objetivo.
+            El ahorro que cargás como gasto “Ahorro” sale de tus cuentas y se suma aparte. Lo apartado en metas sin cuenta ya está dentro de tus cuentas y no se cuenta dos veces.
           </p>
         </Card>
       </div>

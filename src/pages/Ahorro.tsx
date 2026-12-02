@@ -7,6 +7,7 @@ import { IconEdit, IconPlus, IconTrash } from '../components/Icons';
 import { MoneyTooltip, axisMoney, useThemeColors } from '../components/charts';
 import { convert, daysBetween, formatDate, formatMoney, monthKey, monthLabel, sum, todayISO } from '../lib/util';
 import type { Currency, SavingsGoal, SavingsMovement } from '../types';
+import { SAVINGS_CATEGORY, SAVINGS_WITHDRAW_CATEGORY } from '../lib/flows';
 
 function GoalForm({ initial, onClose }: { initial?: SavingsGoal; onClose: () => void }) {
   const { add, update, data } = useStore();
@@ -42,8 +43,9 @@ function GoalForm({ initial, onClose }: { initial?: SavingsGoal; onClose: () => 
 }
 
 function MovementForm({ initial, goalId, onClose }: { initial?: SavingsMovement; goalId?: string; onClose: () => void }) {
-  const { add, update, data } = useStore();
+  const { add, update, data, setLinked } = useStore();
   const goal = data.goals.find((g) => g.id === (initial?.goalId ?? goalId));
+  const linkedTx = initial ? data.transactions.find((t) => t.linkId === initial.id) : undefined;
   const [kind, setKind] = useState<'aporte' | 'retiro'>(initial && initial.amount < 0 ? 'retiro' : 'aporte');
   const [f, setF] = useState({
     goalId: initial?.goalId ?? goalId ?? '',
@@ -51,12 +53,24 @@ function MovementForm({ initial, goalId, onClose }: { initial?: SavingsMovement;
     amount: initial ? Math.abs(initial.amount) : (null as number | null),
     currency: initial?.currency ?? goal?.currency ?? data.settings.displayCurrency,
     note: initial?.note ?? '',
+    // cuenta de la que sale el aporte (o a la que vuelve el retiro); '' = solo apartarlo, sin mover cuentas
+    account: linkedTx?.account ?? '',
   });
   const valid = f.amount && f.amount > 0;
   const save = () => {
     if (!valid) return;
-    const m = { ...f, amount: kind === 'retiro' ? -f.amount! : f.amount! };
-    if (initial) update('savings', initial.id, m); else add('savings', m);
+    const { account, ...rest } = f;
+    const m = { ...rest, amount: kind === 'retiro' ? -f.amount! : f.amount! };
+    let id: string;
+    if (initial) { update('savings', initial.id, m); id = initial.id; } else id = add('savings', m);
+    // con cuenta: se registra en Ingresos y gastos (gasto "Ahorro" o ingreso "Retiro de ahorro") y resta o suma a lo disponible
+    setLinked(id, account ? [{
+      date: f.date, amount: f.amount!, currency: f.currency as Currency, account,
+      type: kind === 'aporte' ? 'gasto' : 'ingreso',
+      category: kind === 'aporte' ? SAVINGS_CATEGORY : SAVINGS_WITHDRAW_CATEGORY,
+      description: f.note || (kind === 'aporte' ? `Ahorro${goal ? `: ${goal.name}` : ''}` : `Retiro de ahorro${goal ? `: ${goal.name}` : ''}`),
+      ...(linkedTx ? { source: linkedTx.source, importId: linkedTx.importId, recurringId: linkedTx.recurringId } : {}),
+    }] : []);
     onClose();
   };
   return (
@@ -77,6 +91,15 @@ function MovementForm({ initial, goalId, onClose }: { initial?: SavingsMovement;
           </select>
         </Field>
         <Field label="Fecha"><input type="date" className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+        <Field label={kind === 'aporte' ? 'Sale de la cuenta' : 'Vuelve a la cuenta'} full
+          hint={f.account
+            ? (kind === 'aporte' ? 'Se registra como gasto “Ahorro” en Ingresos y gastos y se resta de tu plata disponible.' : 'Se registra como ingreso “Retiro de ahorro” y vuelve a tu plata disponible.')
+            : 'Sin cuenta, solo se aparta: no cambia tu plata disponible ni tus cuentas.'}>
+          <select className="select" value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}>
+            <option value="">Ninguna (solo apartarlo)</option>
+            {data.settings.accounts.map((a) => <option key={a}>{a}</option>)}
+          </select>
+        </Field>
         <Field label="Nota" full><input className="input" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
         <button type="submit" hidden />
       </form>
@@ -88,6 +111,7 @@ export default function Ahorro() {
   const { data, remove } = useStore();
   const { goals, savings, settings } = data;
   const { toDisplay, flow, rate } = useLive();
+  const linkedAccount = new Map(data.transactions.filter((t) => t.linkId).map((t) => [t.linkId!, t.account]));
   const colors = useThemeColors();
   const cur = settings.displayCurrency;
   const [goalEdit, setGoalEdit] = useState<SavingsGoal | 'new' | null>(null);
@@ -205,7 +229,10 @@ export default function Ahorro() {
                   <tr key={s.id}>
                     <td className="num">{formatDate(s.date)}</td>
                     <td>{goals.find((g) => g.id === s.goalId)?.name ?? <span className="muted">Ahorro general</span>}</td>
-                    <td className="muted">{s.note || '—'}</td>
+                    <td className="muted">
+                      {s.note || '—'}
+                      {linkedAccount.get(s.id) && <div className="small">{s.amount >= 0 ? 'Salió de' : 'Volvió a'} {linkedAccount.get(s.id)}</div>}
+                    </td>
                     <td className={`r ${s.amount >= 0 ? 'good' : 'bad'}`}>{s.amount >= 0 ? '+' : ''}{formatMoney(s.amount, s.currency)}</td>
                     <td className="r muted">{formatMoney(flow(s.amount, s.currency, s.date), cur)}</td>
                     <td className="actions">

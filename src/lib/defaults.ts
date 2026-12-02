@@ -34,9 +34,9 @@ export const DEFAULT_SETTINGS: Settings = {
   finnhubKey: '',
   yahooProxyUrl: '',
   rss2jsonKey: '',
-  incomeCategories: ['Sueldo', 'Freelance', 'Ventas', 'Intereses', 'Alquileres', 'Regalos', 'Reintegros', 'Transferencias recibidas', 'Otros ingresos'],
+  incomeCategories: ['Sueldo', 'Freelance', 'Ventas', 'Intereses', 'Alquileres', 'Regalos', 'Reintegros', 'Transferencias recibidas', 'Retiro de ahorro', 'Otros ingresos'],
   expenseCategories: [
-    'Supermercado', 'Alquiler / Expensas', 'Servicios', 'Transporte', 'Salud', 'Educación',
+    'Ahorro', 'Supermercado', 'Alquiler / Expensas', 'Servicios', 'Transporte', 'Salud', 'Educación',
     'Salidas', 'Ropa', 'Suscripciones', 'Tarjeta de crédito', 'Impuestos', 'Comisiones bancarias', 'Hogar', 'Mascotas',
     'Delivery', 'Combustible', 'Transferencias enviadas', 'Otros gastos',
   ],
@@ -80,7 +80,7 @@ export function accountInfo(name: string, info: Record<string, AccountInfo>): Ac
 }
 
 export const emptyData = (): AppData => ({
-  version: 1,
+  version: 2,
   transactions: [],
   goals: [],
   savings: [],
